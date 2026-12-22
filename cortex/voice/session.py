@@ -142,9 +142,6 @@ class VoiceSession:
         from cortex.voice.whisper_client import WhisperClient, WhisperUnavailable
         import tempfile
         import queue
-        import soundfile as sf
-        import numpy as np
-        import sounddevice as sd
         import struct
 
         try:
@@ -156,6 +153,11 @@ class VoiceSession:
                 silence_seconds=silence_seconds,
                 on_partial=on_partial,
             )
+
+        # deps de audio (extra "voice") so sao necessarias quando o Whisper vai gravar
+        import numpy as np
+        import sounddevice as sd
+        import soundfile as sf
 
         sample_rate = 16000
         block_size = 4000
