@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
 import httpx
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from cortex.config import ProviderConfig
 from cortex.models.local import ChatMessage
@@ -34,6 +34,12 @@ class RemoteUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+
+
+def _is_transient(exc: BaseException) -> bool:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code >= 500
+    return isinstance(exc, httpx.TransportError) and not isinstance(exc, httpx.ReadTimeout)
 
 
 class RemoteClient:
@@ -67,6 +73,8 @@ class RemoteClient:
         await self._client.aclose()
 
     @retry(
+        # 429/4xx: o router ja pula para o proximo provider; repetir so atrasa a resposta
+        retry=retry_if_exception(_is_transient),
         stop=stop_after_attempt(2),
         wait=wait_exponential(multiplier=1, min=1, max=4),
         reraise=True,
@@ -89,6 +97,7 @@ class RemoteClient:
             # mesmo sem a gente passar tools. Forcamos modo texto puro.
             "tool_choice": "none",
         }
+        max_tokens = max_tokens if max_tokens is not None else self.cfg.max_tokens
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
         if response_format is not None:
@@ -134,6 +143,7 @@ class RemoteClient:
             "temperature": temperature,
             "stream": True,
         }
+        max_tokens = max_tokens if max_tokens is not None else self.cfg.max_tokens
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
 

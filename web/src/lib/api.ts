@@ -347,3 +347,213 @@ export const fetchAudit = (params: {
   const suffix = qs.toString() ? `?${qs}` : '';
   return request<AuditEntry[]>(`/audit${suffix}`);
 };
+
+// ---------- voice ----------
+
+export interface TranscribeResponse {
+  text: string;
+  language: string;
+  backend: string;
+  duration: number;
+}
+
+export async function transcribeAudio(
+  blob: Blob,
+  language: string = 'pt',
+): Promise<TranscribeResponse> {
+  const form = new FormData();
+  // nome de arquivo com extensao
+  form.append('audio', blob, 'audio.webm');
+  form.append('language', language);
+
+  const r = await fetch('/api/voice/transcribe', {
+    method: 'POST',
+    body: form,
+  });
+  if (!r.ok) {
+    const detail = await r.text();
+    throw new Error(`transcribe ${r.status}: ${detail}`);
+  }
+  return r.json();
+}
+
+export async function synthesizeSpeech(
+  text: string,
+  voice: string = 'pt-BR-faber',
+): Promise<Blob> {
+  const r = await fetch('/api/voice/synthesize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, voice }),
+  });
+  if (!r.ok) {
+    const detail = await r.text();
+    throw new Error(`synthesize ${r.status}: ${detail}`);
+  }
+  return r.blob();
+}
+
+// ---------- personal assistant ----------
+
+export interface InboxItem {
+  id: string;
+  content: string;
+  kind: string;
+  status: string;
+  classification: string | null;
+  created_at: string;
+}
+
+export interface Commitment {
+  id: string;
+  title: string;
+  description: string | null;
+  due_date: string | null;
+  status: string;
+  skip_reason: string | null;
+}
+
+export interface Idea {
+  id: string;
+  title: string;
+  description: string | null;
+  stage: string;
+  codex_project_id: string | null;
+}
+
+export interface LearningPlan {
+  id: string;
+  title: string;
+  description: string | null;
+  objective: string | null;
+  current_stage: string;
+  total_minutes_planned: number | null;
+  minutes_completed: number;
+}
+
+export interface FinanceSummary {
+  total_income: number;
+  total_expense: number;
+  by_category: Record<string, number>;
+}
+
+export interface PersistentAlarm {
+  id: string;
+  time: string;
+  label: string | null;
+  attempts: number;
+  max_attempts: number;
+  completed_at: string | null;
+  skipped_at: string | null;
+}
+
+export interface TodaySummary {
+  date: string;
+  events: Array<{ id: string; title: string; start_at: string; end_at: string; location: string | null }>;
+  commitments_due: Commitment[];
+  overdue: Commitment[];
+  time_blocks: Array<{ id: string; title: string; scheduled_at: string; duration_minutes: number; status: string }>;
+  pending_inbox_count: number;
+  seed_ideas: Idea[];
+  alarms: PersistentAlarm[];
+  focus: FocusTask[];
+}
+
+export interface FocusTask {
+  id: string;
+  day: string;
+  position: number;
+  title: string;
+  done_at: string | null;
+}
+
+const jsonRequest = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export const fetchToday = () => request<TodaySummary>('/personal/today');
+export const setFocus = (day: string, tasks: string[]) => request<FocusTask[]>(`/personal/focus/${day}`, jsonRequest('PUT', { tasks }));
+export const toggleFocus = (day: string, position: number, done: boolean) => request<FocusTask[]>(`/personal/focus/${day}/${position}`, jsonRequest('POST', { done }));
+export const fetchInbox = (status?: string) => request<InboxItem[]>(`/personal/inbox${status ? `?status=${encodeURIComponent(status)}` : ''}`);
+export const createInboxItem = (content: string, kind = 'text') => request<InboxItem>('/personal/inbox', jsonRequest('POST', { content, kind }));
+export const archiveInboxItem = (id: string) => request<InboxItem>(`/personal/inbox/${id}/archive`, jsonRequest('POST'));
+
+export const fetchCommitments = (status?: string) => request<Commitment[]>(`/personal/commitments${status ? `?status=${encodeURIComponent(status)}` : ''}`);
+export const createCommitment = (payload: { title: string; description?: string; due_date?: string }) => request<Commitment>('/personal/commitments', jsonRequest('POST', payload));
+export const completeCommitment = (id: string) => request<{ status: string; id: string }>(`/personal/commitments/${id}/complete`, jsonRequest('POST'));
+export const skipCommitment = (id: string, reason?: string) => request<{ status: string; id: string }>(`/personal/commitments/${id}/skip`, jsonRequest('POST', { reason }));
+
+export const fetchIdeas = (stage?: string) => request<Idea[]>(`/personal/ideas${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`);
+export const createIdea = (payload: { title: string; description?: string; stage?: string }) => request<Idea>('/personal/ideas', jsonRequest('POST', payload));
+export const updateIdea = (id: string, payload: { stage?: string; codex_project_id?: string }) => request<Idea>(`/personal/ideas/${id}`, jsonRequest('PATCH', payload));
+
+export const fetchLearningPlans = () => request<LearningPlan[]>('/personal/learning');
+export const createLearningPlan = (payload: { title: string; description?: string; objective?: string; total_minutes_planned?: number }) => request<LearningPlan>('/personal/learning', jsonRequest('POST', payload));
+export const createLearningMilestone = (id: string, payload: { title: string; description?: string; target_minutes?: number }) => request(`/personal/learning/${id}/milestones`, jsonRequest('POST', payload));
+export const addLearningProgress = (id: string, minutes: number) => request<LearningPlan>(`/personal/learning/${id}/progress`, jsonRequest('POST', { minutes }));
+
+export const fetchTransactions = () => request<Array<{ id: string; amount: number; kind: string; description: string | null; category: string | null; occurred_at: string }>>('/personal/finance');
+export const createTransaction = (payload: { amount: number; kind: string; description?: string; category?: string }) => request('/personal/finance', jsonRequest('POST', payload));
+export const fetchFinanceSummary = (month?: string) => request<FinanceSummary>(`/personal/finance/summary${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+
+export const fetchPersistentAlarms = () => request<{ alarms: PersistentAlarm[] }>('/alarms/persistent/');
+export const fetchPendingAlarms = () => request<{ alarms: PersistentAlarm[] }>('/alarms/persistent/pending');
+export const createPersistentAlarm = (time: string, label?: string) => request<PersistentAlarm>(`/alarms/persistent/?time=${encodeURIComponent(time)}${label ? `&label=${encodeURIComponent(label)}` : ''}`, jsonRequest('POST'));
+export const completePersistentAlarm = (id: string) => request<{ status: string }>(`/alarms/persistent/${id}/complete`, jsonRequest('POST'));
+
+// ---------- studio: contatos, radar, candidaturas, diario, flashcards, arquivos ----------
+
+export interface Contact {
+  id: string;
+  name: string;
+  organization: string | null;
+  context: string | null;
+  notes: string | null;
+  email: string | null;
+  next_step: string | null;
+  next_step_due: string | null;
+  awaiting_reply_since: string | null;
+  last_contact_at: string | null;
+  followup_reasons: string[];
+}
+export interface Interaction { id: string; occurred_at: string; direction: string; channel: string | null; summary: string }
+export interface Opportunity {
+  id: string; title: string; organization: string | null; deadline: string | null; url: string | null;
+  offer: string | null; requirements: string | null; notes: string | null; status: string; source: string | null;
+}
+export interface Watch { id: string; name: string; url: string; last_checked_at: string | null; last_changed_at: string | null; last_error: string | null }
+export interface Snippet { id: string; title: string; category: string | null; language: string; content: string; updated_at: string }
+export interface Draft { id: string; program: string; question: string; answer: string; created_at: string }
+export interface LabEntry { id: string; project: string; tested: string; result: string | null; next_step: string | null; created_at: string }
+export interface Flashcard { id: string; deck: string; front: string; back: string; due_date: string; repetitions: number; lapses: number }
+export interface Deck { deck: string; total: number; due: number; new: number; lapses: number }
+export interface GeneratedFile { path: string; kind: string; size: number; modified: number }
+
+export const fetchContacts = () => request<{ contacts: Contact[]; followups: number }>('/studio/contacts');
+export const createContact = (payload: Partial<Contact> & { name: string }) => request<Contact>('/studio/contacts', jsonRequest('POST', payload));
+export const fetchInteractions = (id: string) => request<Interaction[]>(`/studio/contacts/${id}/interactions`);
+export const logContact = (id: string, payload: { summary: string; direction: string; channel?: string }) => request<Contact>(`/studio/contacts/${id}/log`, jsonRequest('POST', payload));
+
+export const fetchOpportunities = (status = 'open') => request<Opportunity[]>(`/studio/opportunities?status=${status}`);
+export const createOpportunity = (payload: Partial<Opportunity> & { title: string }) => request<Opportunity>('/studio/opportunities', jsonRequest('POST', payload));
+export const patchOpportunity = (id: string, payload: { status?: string; deadline?: string }) => request<Opportunity>(`/studio/opportunities/${id}`, jsonRequest('PATCH', payload));
+export const fetchWatches = () => request<Watch[]>('/studio/watches');
+export const createWatch = (payload: { name: string; url: string }) => request<Watch>('/studio/watches', jsonRequest('POST', payload));
+export const deleteWatch = (id: string) => request<{ ok: boolean }>(`/studio/watches/${id}`, { method: 'DELETE' });
+
+export const fetchAnswers = () => request<{ snippets: Snippet[]; drafts: Draft[] }>('/studio/answers');
+export const saveAnswer = (payload: { title: string; content: string; category?: string; language?: string }) => request<Snippet>('/studio/answers', jsonRequest('PUT', payload));
+export const deleteAnswer = (title: string) => request<{ ok: boolean }>(`/studio/answers/${encodeURIComponent(title)}`, { method: 'DELETE' });
+
+export const fetchLab = () => request<{ entries: LabEntry[]; projects: string[] }>('/studio/lab');
+export const createLabEntry = (payload: { project: string; tested: string; result?: string; next_step?: string }) => request<LabEntry>('/studio/lab', jsonRequest('POST', payload));
+
+export const fetchDecks = () => request<Deck[]>('/studio/flashcards/decks');
+export const fetchDueCards = (deck?: string) => request<Flashcard[]>(`/studio/flashcards/due${deck ? `?deck=${encodeURIComponent(deck)}` : ''}`);
+export const createCard = (payload: { deck: string; front: string; back: string }) => request<Flashcard>('/studio/flashcards', jsonRequest('POST', payload));
+export const reviewCard = (id: string, grade: number) => request<Flashcard>(`/studio/flashcards/${id}/review`, jsonRequest('POST', { grade }));
+
+export const fetchFiles = () => request<GeneratedFile[]>('/studio/files');
+export const fileUrl = (path: string) => `/api/studio/files/${path.split('/').map(encodeURIComponent).join('/')}`;

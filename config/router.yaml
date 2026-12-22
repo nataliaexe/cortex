@@ -2,28 +2,47 @@
 
 tasks:
   chat:
-    - gemini
     - groq
+    - cerebras
+    - mistral
+    - github
+    - nvidia
     - openrouter
+    - gemini
     - local
 
   memory_lookup:
-    - local
     - groq
+    - local
 
   classification:
-    - local
-    - gemini
     - groq
+    - cerebras
+    - mistral
+    - github
+    - nvidia
+    - openrouter
+    - gemini
+    - local
 
   tool_selection:
-    - gemini
     - groq
+    - cerebras
+    - mistral
+    - github
+    - nvidia
+    - openrouter
+    - gemini
     - local
 
   short_summary:
-    - gemini
     - groq
+    - cerebras
+    - mistral
+    - github
+    - nvidia
+    - openrouter
+    - gemini
     - local
 
   code_generation:
@@ -56,10 +75,15 @@ tasks:
     - openrouter
 
   planning:
-    - deepseek
     - groq
+    - cerebras
+    - mistral
+    - github
+    - nvidia
     - openrouter
     - gemini
+    - deepseek
+    - local
 
   research:
     - deepseek

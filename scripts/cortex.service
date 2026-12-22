@@ -1,0 +1,21 @@
+[Unit]
+Description=Cortex (API + interface web em http://127.0.0.1:8765)
+After=network-online.target sound.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/cortex
+Environment="PATH=%h/cortex/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="PYTHONUNBUFFERED=1"
+ExecStart=%h/cortex/.venv/bin/cortex serve --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+StandardOutput=append:%h/cortex/logs/server.log
+StandardError=append:%h/cortex/logs/server.err
+
+[Install]
+WantedBy=default.target

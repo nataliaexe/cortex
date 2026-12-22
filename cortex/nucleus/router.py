@@ -11,9 +11,10 @@ Fluxo:
 from __future__ import annotations
 
 import os
-
 import re
+import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 from cortex.config import CortexConfig, RouterConfig, load_router_config
@@ -97,6 +98,7 @@ class Router:
         self.router_cfg = router_cfg or load_router_config()
         self.privacy = PrivacyGuard(self.router_cfg)
         self.rate_tracker = get_rate_tracker()
+        self.memory = None
 
     def chain_for(self, task: str) -> list[str]:
         """Retorna a cadeia de providers para uma tarefa."""
@@ -192,10 +194,21 @@ class Router:
                         latency_ms=latency,
                     )
                 )
+                # se nao tem override, resolve o default do provider
+                resolved_model = model_name
+                if not resolved_model and provider != "local":
+                    client = self.registry.remote(provider)
+                    if client is not None:
+                        resolved_model = client.cfg.default_model
+                if not resolved_model and provider == "local":
+                    resolved_model = self.cfg.models.local.model
+
+                self._record_usage(provider, resolved_model or "?", task)
+
                 return RouteResult(
                     text=text,
                     provider=provider,
-                    model=model_name or "default",
+                    model=resolved_model or "?",
                     task=task,
                     attempts=attempts,
                     forced_local_by_privacy=forced_local and privacy_reason is not None,
@@ -228,3 +241,36 @@ class Router:
                 continue
 
         raise AllProvidersFailed(task, attempts)
+
+    def _record_usage(self, provider: str, model: str, task: str) -> None:
+        if self.memory is None:
+            return
+        client = self.registry.remote(provider) if provider != "local" else None
+        usage = getattr(client, "last_usage", None)
+        prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+        completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+        total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
+        provider_cfg = getattr(client, "cfg", None)
+        input_rate = getattr(provider_cfg, "cost_input_per_mtok", None) or 0.0
+        output_rate = getattr(provider_cfg, "cost_output_per_mtok", None) or 0.0
+        cost = (prompt_tokens * input_rate + completion_tokens * output_rate) / 1_000_000
+        try:
+            self.memory.store.execute(
+                """INSERT INTO usage
+                   (id, ts, provider, model, task, prompt_tokens, completion_tokens,
+                    total_tokens, cost_usd)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(uuid.uuid4()),
+                    datetime.now(timezone.utc).isoformat(),
+                    provider,
+                    model,
+                    task,
+                    prompt_tokens,
+                    completion_tokens,
+                    total_tokens,
+                    cost,
+                ),
+            )
+        except Exception as exc:
+            log.warning("usage_record_failed", provider=provider, error=str(exc))

@@ -121,14 +121,27 @@ class Planner:
             tools_text = "(nenhuma ferramenta disponivel)"
         else:
             import json as _json
+            from cortex.nucleus.tool_selection import select_tools
+
+            tools, with_schema = select_tools(self.tools_catalogue, goal, context)
             lines = []
-            for t in self.tools_catalogue:
+            for t in tools:
                 lines.append(f"- {t['name']}: {t['description']}")
-                lines.append(f"  args schema: {_json.dumps(t.get('schema', {}), ensure_ascii=False)}")
+                if with_schema:
+                    lines.append(f"  args schema: {_json.dumps(t.get('schema', {}), ensure_ascii=False)}")
+            if not with_schema:
+                lines.append("(indice resumido: preencha args pelos nomes obvios dos parametros)")
             tools_text = "\n".join(lines)
+            log.info("planner_tools_selected", count=len(tools), with_schema=with_schema, chars=len(tools_text))
         system = PLANNER_SYSTEM.format(tools=tools_text)
 
-        user_parts = [f"Objetivo: {goal}"]
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        now = datetime.now(ZoneInfo("America/Sao_Paulo"))
+        weekday = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"][now.weekday()]
+        # sem isso o modelo chuta datas/meses (ex: relatorio de 2024-05)
+        user_parts = [f"Hoje: {weekday}, {now.strftime('%Y-%m-%d %H:%M')}", f"Objetivo: {goal}"]
         if context:
             user_parts.append(f"Contexto:\n{context}")
         user_parts.append("Gere o plano em JSON.")

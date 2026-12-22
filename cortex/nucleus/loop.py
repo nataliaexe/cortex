@@ -37,6 +37,7 @@ log = get_logger(__name__)
 PLANNING_TASKS = {"code_generation", "code_refactor", "security_analysis", "planning", "research"}
 
 
+
 @dataclass(slots=True)
 class SubTaskResult:
     objective: str
@@ -76,6 +77,7 @@ class CortexLoop:
         self.memory = memory
         self.registry = registry
         self.router = router
+        self.router.memory = memory
         self.authorizer = Authorizer(memory.store)
         self.critic = Critic(router)
         self.tool_registry = get_registry()
@@ -130,7 +132,10 @@ class CortexLoop:
             "timer", "lembrete", "lembretes", "lembrar",
             "nota", "notas", "anotar",
         ]
-        if any(k in t for k in agenda_kw):
+        from cortex.nucleus.tool_selection import matched_groups
+
+        # mesmos grupos de palavras-chave que escolhem as tools do planner
+        if any(k in t for k in agenda_kw) or (matched_groups(text) - {"research"}):
             return "tool_selection"
 
         # pesquisa web
@@ -150,9 +155,39 @@ class CortexLoop:
             "notifica", "notificação", "notificacao",
             "clipboard", "área de transferência", "area de transferencia",
             "screenshot", "print", "captura de tela",
-            "abrir", "abre", "abrir site", "abrir url",
+            "que horas", "que dia", "data de hoje", "hora atual",
         ]
         if any(k in t for k in system_kw):
+            return "tool_selection"
+
+        # abrir apps / URLs
+        launch_kw = [
+            "abrir", "abre", "abra", "abri",
+            "abrir o", "abre o", "abra o",
+            "executa o", "executar o", "rodar o",
+            "inicia o", "iniciar o", "inicia a", "iniciar a",
+            "vscode", "vs code", "code", "firefox", "chrome",
+            "terminal", "navegador", "youtube", "github", "gmail",
+        ]
+        if any(k in t for k in launch_kw):
+            return "tool_selection"
+
+        # musica / video
+        media_kw = [
+            "toca", "tocar", "toque", "play", "reproduz", "reproduzir",
+            "musica", "música", "video", "vídeo", "som",
+            "legacy", "spotify",
+        ]
+        if any(k in t for k in media_kw):
+            return "tool_selection"
+
+        # digitacao / teclado
+        type_kw = [
+            "digita", "digitar", "escreve", "escrever", "escrita",
+            "aperta", "apertar", "pressiona", "pressionar",
+            "tecla", "atalho", "ctrl+", "alt+",
+        ]
+        if any(k in t for k in type_kw):
             return "tool_selection"
 
         if any(k in t for k in sec_kw):
@@ -191,9 +226,31 @@ class CortexLoop:
             return True
 
         action_verbs = [
-            "liste", "leia", "crie", "edite", "rode", "execute", "analise",
-            "gere", "abra", "mostre", "busque", "encontre", "procure",
-            "delete", "apague", "remova", "mova", "copie", "renomeie",
+            "liste", "lista", "listar",
+            "leia", "ler", "leitura",
+            "crie", "cria", "criar",
+            "edite", "edita", "editar",
+            "rode", "roda", "rodar", "execute", "executa", "executar",
+            "analise", "analisa", "analisar",
+            "gere", "gera", "gerar",
+            "abra", "abre", "abrir", "abri",
+            "inicia", "iniciar", "inicie",
+            "mostre", "mostra", "mostrar",
+            "busque", "busca", "buscar",
+            "encontre", "encontra", "encontrar",
+            "procure", "procura", "procurar",
+            "delete", "deleta", "deletar",
+            "apague", "apaga", "apagar",
+            "remova", "remove", "remover",
+            "mova", "move", "mover",
+            "copie", "copia", "copiar",
+            "renomeie", "renomeia", "renomear",
+            "cria um", "cria uma", "faz um", "faz uma", "faca",
+            "agenda", "agendar", "marcar", "marca",
+            "escreva", "escreve", "escrever",
+            "anota", "anote", "anotar",
+            "toca", "toque", "tocar", "play", "reproduz", "reproduzir",
+            "foca", "focar", "foco",
         ]
         if any(v in t for v in action_verbs):
             return True
@@ -288,9 +345,13 @@ class CortexLoop:
                 self.authorizer.update_audit_result(audit_id, "critic_rejected")
                 return result, None
 
-        ctx = ToolContext(session_id=session_id, memory=self.memory, config=self.cfg)
+        ctx = ToolContext(session_id=session_id, memory=self.memory, config=self.cfg, router=self.router)
         try:
-            result = tool.run(args, ctx)
+            import inspect
+            if inspect.iscoroutinefunction(tool.run):
+                result = await tool.run(args, ctx)
+            else:
+                result = tool.run(args, ctx)
         except Exception as e:
             result = ToolResult(ok=False, error=f"excecao na execucao: {type(e).__name__}: {e}")
 
@@ -349,6 +410,8 @@ class CortexLoop:
                             "ok": result.ok,
                             "output": result.output[:8000],
                             "error": result.error,
+                            # arquivos gerados (planner, mapa mental, imagem) para o Telegram/web
+                            "files": result.meta.get("files", []),
                         }
                     )
                     self.memory.working.patch(
@@ -359,19 +422,35 @@ class CortexLoop:
         # monta system baseado no modo ativo
         active_mode = get_mode(mode)
         system = active_mode.system_prompt
+
+        # injeta data/hora atual no system (Cortex sempre sabe)
+        from datetime import datetime
+        now = datetime.now()
+        weekday_pt = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"][now.weekday()]
+        system += f"\n\nData e hora atual: {weekday_pt}, {now.strftime('%d/%m/%Y as %H:%M')}."
         system += (
             "\n\nREGRAS CRITICAS SOBRE TOOLS:\n"
             "- Se uma tool nao executou (dry-run pendente, negada, ou falhou), "
             "diga claramente que a tool nao rodou e por que. NAO invente o resultado.\n"
             "- Se uma tool executou com sucesso, use APENAS o output real dela. "
             "Nunca complete com suposicoes.\n"
-            "- Se o output de uma tool foi mostrado no 'Plano executado', USE TUDO O QUE "
+            "- Se o output de uma tool foi mostrado no plano executado, USE TUDO O QUE "
             "ESTA LA. Nao diga 'foi omitido' ou 'truncado' a menos que apareca literalmente "
             "'linhas omitidas' ou '... (truncado em N chars)'. Liste todos os itens.\n"
             "- Ao listar arquivos ou resultados de tools, mostre a lista completa recebida. "
-            "Nao resuma nem omita itens por conta propria.\n"
+            "Se o resultado no plano executado estiver completo (sem aviso de 'linhas omitidas'), "
+            "NAO diga que foi truncado ou omitido. Apenas liste o que veio.\n"
             "- Nunca afirme que um arquivo esta vazio, que nao existe, ou que algo "
-            "nao funciona, se voce nao confirmou isso com uma tool de verdade."
+            "nao funciona, se voce nao confirmou isso com uma tool de verdade.\n"
+            "- Ao passar argumentos para tools, SEMPRE use valores concretos. "
+            "Nunca passe strings com placeholders como {data}, {hora}, {nome}. "
+            "Se voce precisa da data atual, ela esta no campo 'Data e hora atual' acima. "
+            "Use o valor literal.\n"
+            "- Ao relatar o resultado de uma tool, use APENAS o output real. "
+            "Se a tool retornou ok=true e a saida 'abrindo vscode', diga 'abri o vscode'. "
+            "Se retornou ok=false com erro, diga 'nao consegui abrir, erro: ...'. "
+            "Nunca diga 'aberto com sucesso' se a tool nao retornou sucesso. "
+            "Nunca invente resultado de tool."
         )
         if is_subtask:
             system += (
@@ -386,14 +465,21 @@ class CortexLoop:
                 summary_lines.append(f"  {i}. {s.description} [{status}]")
                 if s.tool and s.result:
                     lines = s.result.strip().splitlines()
-                    # primeiras 10 linhas, cada uma cortada em 300 chars
+                    # primeiras 30 linhas, cada uma cortada em 300 chars
                     preview = "\n".join(
-                        "     -> " + line[:300] for line in lines[:10]
+                        "     -> " + line[:300] for line in lines[:30]
                     )
-                    if len(lines) > 10:
-                        preview += f"\n     -> ... ({len(lines) - 10} linhas omitidas)"
+                    if len(lines) > 30:
+                        preview += f"\n     -> ... ({len(lines) - 30} linhas omitidas)"
                     summary_lines.append(preview)
-            system += "\n\nPlano executado (com resultados):\n" + "\n".join(summary_lines)
+            # sem deixar claro que foi AGORA, o modelo le como algo antigo e responde
+            # "ja existe uma planilha... nao criei de novo"
+            system += (
+                "\n\nVOCE ACABOU DE EXECUTAR, nesta mensagem e para atender o pedido atual, "
+                "o plano abaixo. Relate o resultado como acao sua de agora "
+                "(ex: 'Criei a planilha em ...'), nao como algo que ja existia:\n"
+                + "\n".join(summary_lines)
+            )
 
         # contexto do projeto: fontes relevantes injetadas no system
         if project_id:

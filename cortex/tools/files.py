@@ -127,7 +127,10 @@ class ReadFileTool(BaseTool):
 
 class WriteFileTool(BaseTool):
     name = "files.write"
-    description = "Escreve conteudo em um arquivo. Requer dry-run por padrao."
+    description = (
+        "Escreve conteudo em um arquivo. Salve em /home/nana/cortex-arquivo/ "
+        "(escrita direta) a menos que o usuario peca outro caminho; fora dela exige dry-run."
+    )
     destructive = True
     schema = {
         "type": "object",

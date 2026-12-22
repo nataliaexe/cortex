@@ -24,7 +24,7 @@ export function ContextPanel() {
   const toolsDenied = live.toolCalls.filter((t) => t.status === 'denied').length;
 
   return (
-    <aside className="flex h-full w-72 flex-col border-l border-bg-border bg-bg-panel">
+    <aside className="hidden h-full w-72 shrink-0 flex-col border-l border-bg-border bg-bg-panel xl:flex">
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-bg-border px-3">
         <div className="flex items-center gap-2">
           <Activity size={14} className="text-fg-muted" />

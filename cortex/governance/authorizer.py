@@ -97,9 +97,8 @@ class Authorizer:
             arg_path = args.get("path")
             if arg_path is None:
                 return False
-            expanded_prefix = _expand(path_prefix)
-            expanded_path = _expand(str(arg_path))
-            if not expanded_path.startswith(expanded_prefix):
+            # compara por diretorio, nao por string: /a/b nao pode casar /a/b-outro
+            if not Path(_expand(str(arg_path))).is_relative_to(_expand(path_prefix)):
                 return False
 
         when = rule.get("when") or {}

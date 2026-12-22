@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import typer
@@ -16,6 +17,7 @@ from cortex.models.registry import ModelRegistry
 from cortex.nucleus.loop import CortexLoop
 from cortex.nucleus.router import Router
 from cortex.tools.registry import register_defaults
+from cortex.utils.database import backup_database, restore_database, validate_database
 from cortex.utils.logging import configure_logging, get_logger
 
 app = typer.Typer(
@@ -26,6 +28,50 @@ app = typer.Typer(
 )
 
 console = Console()
+
+
+@app.command()
+def backup(
+    destination: Path = typer.Argument(None, help="Arquivo de destino do backup"),
+) -> None:
+    """Cria uma copia consistente do banco SQLite."""
+    cfg = load_config()
+    source = Path(cfg.database.path).expanduser()
+    if destination is None:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        destination = source.with_name(f"{source.stem}-{stamp}.sqlite3")
+    try:
+        result = backup_database(source, destination)
+    except Exception as exc:
+        console.print(f"[red]Backup falhou: {exc}[/red]")
+        raise typer.Exit(code=1)
+    console.print(f"Backup criado: {result}")
+
+
+@app.command()
+def restore(
+    source: Path = typer.Argument(..., help="Arquivo SQLite de backup"),
+    yes: bool = typer.Option(False, "--yes", help="Confirma sem prompt interativo"),
+) -> None:
+    """Restaura o banco a partir de um backup validado."""
+    cfg = load_config()
+    destination = Path(cfg.database.path).expanduser()
+    if not yes and not typer.confirm(
+        f"Feche o Cortex. Restaurar {source} sobre {destination}? Um backup atual sera criado."
+    ):
+        raise typer.Abort()
+    try:
+        validate_database(source)
+        if destination.exists():
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            safety_copy = destination.with_name(f"{destination.stem}-before-restore-{stamp}.sqlite3")
+            backup_database(destination, safety_copy)
+            console.print(f"Backup de seguranca: {safety_copy}")
+        result = restore_database(source, destination)
+    except Exception as exc:
+        console.print(f"[red]Restore falhou: {exc}[/red]")
+        raise typer.Exit(code=1)
+    console.print(f"Banco restaurado: {result}")
 
 
 def _bootstrap():
@@ -175,6 +221,44 @@ def audit_cmd(
         memory.close()
 
 
+@app.command("usage")
+def usage_cmd(
+    month: str = typer.Option(None, "--month", help="Mes no formato YYYY-MM"),
+) -> None:
+    """Mostra tokens e custo estimado por provider."""
+    cfg = load_config()
+    memory = Memory(cfg.database.path)
+    try:
+        selected_month = month or datetime.now().strftime("%Y-%m")
+        if len(selected_month) != 7 or selected_month[4] != "-":
+            console.print("[red]Use o formato YYYY-MM[/red]")
+            raise typer.Exit(code=2)
+        rows = memory.store.query(
+            """SELECT provider, SUM(prompt_tokens) AS prompt_tokens,
+                      SUM(completion_tokens) AS completion_tokens,
+                      SUM(total_tokens) AS total_tokens, SUM(cost_usd) AS cost_usd
+               FROM usage WHERE ts LIKE ? GROUP BY provider ORDER BY cost_usd DESC""",
+            (f"{selected_month}-%",),
+        )
+        table = Table(title=f"Uso por provider - {selected_month}")
+        table.add_column("provider")
+        table.add_column("prompt tokens", justify="right")
+        table.add_column("completion tokens", justify="right")
+        table.add_column("total tokens", justify="right")
+        table.add_column("custo USD", justify="right")
+        for row in rows:
+            table.add_row(
+                row["provider"],
+                str(row["prompt_tokens"] or 0),
+                str(row["completion_tokens"] or 0),
+                str(row["total_tokens"] or 0),
+                f"${row['cost_usd'] or 0:.4f}",
+            )
+        console.print(table)
+    finally:
+        memory.close()
+
+
 @app.command("sessions")
 def sessions_cmd(
     limit: int = typer.Option(20, "--limit", "-n"),
@@ -248,6 +332,47 @@ def calendar_auth() -> None:
     except Exception as e:
         console.print(f"[red]erro: {type(e).__name__}: {e}[/red]")
         raise typer.Exit(code=1)
+
+
+email_app = typer.Typer(help="Gmail (somente leitura).", no_args_is_help=True)
+app.add_typer(email_app, name="email")
+
+
+@email_app.command("auth")
+def email_auth() -> None:
+    """Adiciona uma conta de Gmail (somente leitura). Rode uma vez por conta."""
+    from cortex.tools import gmail
+
+    console.print("[cyan]Abrindo navegador: escolha a conta a adicionar...[/cyan]")
+    try:
+        account = gmail.authorize()
+    except Exception as e:
+        console.print(f"[red]erro: {type(e).__name__}: {e}[/red]")
+        raise typer.Exit(code=1)
+    console.print(f"[green]{account} autorizada.[/green] Contas: {', '.join(gmail.accounts())}")
+
+
+@email_app.command("list")
+def email_list() -> None:
+    """Lista as contas de Gmail autorizadas."""
+    from cortex.tools import gmail
+
+    found = gmail.accounts()
+    if not found:
+        console.print("nenhuma conta. Rode `cortex email auth`.")
+    for account in found:
+        console.print(f"- {account}")
+
+
+@email_app.command("remove")
+def email_remove(account: str) -> None:
+    """Remove o acesso do Cortex a uma conta (apaga o token local)."""
+    from cortex.tools import gmail
+
+    if gmail.remove(account):
+        console.print(f"[green]{account} removida.[/green]")
+    else:
+        console.print(f"[yellow]{account} nao estava autorizada.[/yellow]")
 
 
 @calendar_app.command("status")
@@ -384,6 +509,12 @@ def doctor() -> None:
     console.print(f"[dim]versao:[/dim] {cfg.app.version}")
     console.print()
 
+    try:
+        validate_database(Path(cfg.database.path).expanduser())
+        console.print("[bold]Banco SQLite:[/bold] [green]integridade OK[/green]")
+    except Exception as e:
+        console.print(f"[bold]Banco SQLite:[/bold] [red]erro: {e}[/red]")
+
     # providers
     console.print("[bold]Providers[/bold]")
     table = Table(show_header=False, box=None)
@@ -428,6 +559,292 @@ def doctor() -> None:
     console.print(f"[bold]Agendamentos ativos:[/bold] {timers} timers, {reminders} reminders")
 
     memory.close()
+
+
+@app.command()
+def voice(
+    no_vosk: bool = typer.Option(False, "--no-vosk", help="Desativa o fallback Vosk"),
+    vosk: bool = typer.Option(False, "--vosk", help="Habilita fallback offline Vosk"),
+    threshold: float = typer.Option(0.5, "--threshold", help="Wake word threshold (default: 0.5)"),
+    language: str = typer.Option("pt", "--language", help="Idioma (default: pt)"),
+) -> None:
+    """Inicia o daemon de voz do Cortex."""
+    from cortex.voice.daemon import VoiceDaemon
+
+    use_vosk = vosk or not no_vosk
+
+    if not use_vosk:
+        console.print("[yellow]Modo low-RAM ativado[/yellow]")
+        console.print("[dim]Whisper remoto, sem fallback offline Vosk[/dim]")
+    else:
+        console.print("[cyan]Fallback offline Vosk habilitado sob demanda[/cyan]")
+
+    daemon = VoiceDaemon(
+        wake_threshold=threshold,
+        language=language,
+        mode="default",
+        use_vosk=use_vosk,
+    )
+
+    def _signal_handler(signum, frame):
+        console.print("\n[dim]Parando daemon...[/dim]")
+        daemon.stop()
+        sys.exit(0)
+
+    import signal
+    signal.signal(signal.SIGINT, _signal_handler)
+    signal.signal(signal.SIGTERM, _signal_handler)
+
+    try:
+        daemon.start()
+    except KeyboardInterrupt:
+        daemon.stop()
+
+
+inbox_app = typer.Typer(help="Comandos de inbox.", no_args_is_help=True)
+app.add_typer(inbox_app, name="inbox")
+
+
+@inbox_app.command("add")
+def inbox_add_cmd(content: str = typer.Argument(..., help="Conteúdo do item")) -> None:
+    """Adiciona um item ao inbox."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        item_id = memory.inbox.add(content)
+        console.print(f"[green]Item adicionado (ID: {item_id})[/green]")
+    finally:
+        memory.close()
+
+
+@inbox_app.command("list")
+def inbox_list_cmd(
+    status: str = typer.Option(None, "--status", help="Filtrar por status (pending/processed/archived)"),
+    limit: int = typer.Option(20, "--limit", "-n"),
+) -> None:
+    """Lista itens do inbox."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        items = memory.inbox.list(status=status, limit=limit)
+
+        if not items:
+            console.print("[dim]Nenhum item encontrado.[/dim]")
+            return
+
+        table = Table(title=f"Inbox ({len(items)} itens)")
+        table.add_column("ID", max_width=8)
+        table.add_column("Status")
+        table.add_column("Tipo")
+        table.add_column("Conteúdo", max_width=50)
+
+        for item in items:
+            table.add_row(
+                item["id"][:8],
+                item["status"],
+                item["kind"],
+                item["content"][:50],
+            )
+        console.print(table)
+    finally:
+        memory.close()
+
+
+commitments_app = typer.Typer(help="Comandos de commitments.", no_args_is_help=True)
+app.add_typer(commitments_app, name="commitments")
+
+
+@commitments_app.command("add")
+def commitment_add_cmd(
+    title: str = typer.Argument(..., help="Título do commitment"),
+    description: str = typer.Option(None, "--description", "-d"),
+    due_date: str = typer.Option(None, "--due", help="Data limite (ISO format)"),
+) -> None:
+    """Adiciona um commitment."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        cid = memory.commitments.add(title, description, due_date)
+        console.print(f"[green]Commitment adicionado (ID: {cid})[/green]")
+    finally:
+        memory.close()
+
+
+@commitments_app.command("list")
+def commitment_list_cmd(
+    status: str = typer.Option(None, "--status", help="Filtrar por status"),
+    limit: int = typer.Option(20, "--limit", "-n"),
+) -> None:
+    """Lista commitments."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        items = memory.commitments.list(status=status, limit=limit)
+
+        if not items:
+            console.print("[dim]Nenhum commitment encontrado.[/dim]")
+            return
+
+        table = Table(title=f"Commitments ({len(items)})")
+        table.add_column("ID", max_width=8)
+        table.add_column("Título", max_width=30)
+        table.add_column("Status")
+        table.add_column("Due")
+
+        for item in items:
+            table.add_row(
+                item["id"][:8],
+                item["title"][:30],
+                item["status"],
+                item["due_date"] or "-",
+            )
+        console.print(table)
+    finally:
+        memory.close()
+
+
+finance_app = typer.Typer(help="Comandos de finanças.", no_args_is_help=True)
+app.add_typer(finance_app, name="finance")
+
+
+@finance_app.command("add")
+def finance_add_cmd(
+    amount: float = typer.Argument(..., help="Valor"),
+    kind: str = typer.Argument(..., help="Tipo (income/expense)"),
+    description: str = typer.Option(None, "--description", "-d"),
+    category: str = typer.Option(None, "--category", "-c"),
+) -> None:
+    """Adiciona uma transação."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        tx_id = memory.finance.add(amount, kind, description, category)
+        console.print(f"[green]Transação registrada (ID: {tx_id})[/green]")
+    finally:
+        memory.close()
+
+
+@finance_app.command("report")
+def finance_report_cmd(
+    month: str = typer.Option(None, "--month", "-m", help="Mês (YYYY-MM)"),
+) -> None:
+    """Gera relatório financeiro."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        summary = memory.finance.get_summary(month=month)
+
+        console.print(f"[bold cyan]Relatório Financeiro[/bold cyan]")
+        if month:
+            console.print(f"[dim]{month}[/dim]\n")
+
+        console.print(f"[green]Renda:[/green] R${summary['total_income']:.2f}")
+        console.print(f"[red]Despesas:[/red] R${summary['total_expense']:.2f}")
+        console.print(f"[cyan]Saldo:[/cyan] R${summary['total_income'] - summary['total_expense']:.2f}\n")
+
+        if summary["by_category"]:
+            console.print("[bold]Por Categoria:[/bold]")
+            for cat, total in sorted(summary["by_category"].items(), key=lambda x: -x[1]):
+                console.print(f"  {cat}: R${total:.2f}")
+    finally:
+        memory.close()
+
+
+ideas_app = typer.Typer(help="Comandos de ideias.", no_args_is_help=True)
+app.add_typer(ideas_app, name="ideas")
+
+
+@ideas_app.command("add")
+def idea_add_cmd(
+    title: str = typer.Argument(..., help="Título da ideia"),
+    description: str = typer.Option(None, "--description", "-d"),
+    stage: str = typer.Option("seed", "--stage", "-s", help="Estágio (seed/validating/executing/archived)"),
+) -> None:
+    """Adiciona uma ideia."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        idea_id = memory.ideas.add(title, description, stage)
+        console.print(f"[green]Ideia adicionada (ID: {idea_id})[/green]")
+    finally:
+        memory.close()
+
+
+@ideas_app.command("list")
+def idea_list_cmd(
+    stage: str = typer.Option(None, "--stage", "-s", help="Filtrar por estágio"),
+    limit: int = typer.Option(20, "--limit", "-n"),
+) -> None:
+    """Lista ideias."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        items = memory.ideas.list(stage=stage, limit=limit)
+
+        if not items:
+            console.print("[dim]Nenhuma ideia encontrada.[/dim]")
+            return
+
+        table = Table(title=f"Ideias ({len(items)})")
+        table.add_column("ID", max_width=8)
+        table.add_column("Título", max_width=30)
+        table.add_column("Estágio")
+        table.add_column("Descrição", max_width=40)
+
+        for item in items:
+            table.add_row(
+                item["id"][:8],
+                item["title"][:30],
+                item["stage"],
+                (item["description"] or "")[:40],
+            )
+        console.print(table)
+    finally:
+        memory.close()
+
+
+learning_app = typer.Typer(help="Comandos de learning plans.", no_args_is_help=True)
+app.add_typer(learning_app, name="learning")
+
+
+@learning_app.command("create")
+def learning_create_cmd(
+    title: str = typer.Argument(..., help="Título do plano"),
+    description: str = typer.Option(None, "--description", "-d"),
+    objective: str = typer.Option(None, "--objective", "-o"),
+    total_minutes: int = typer.Option(None, "--minutes", "-m"),
+) -> None:
+    """Cria um learning plan."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        plan_id = memory.learning.create_plan(title, description, objective, total_minutes)
+        console.print(f"[green]Learning plan criado (ID: {plan_id})[/green]")
+    finally:
+        memory.close()
+
+
+@learning_app.command("list")
+def learning_list_cmd(
+    status: str = typer.Option(None, "--status", "-s", help="Filtrar por status"),
+) -> None:
+    """Lista learning plans."""
+    cfg, memory, registry, router, loop = _bootstrap()
+    try:
+        plans = memory.learning.list_plans(status=status)
+
+        if not plans:
+            console.print("[dim]Nenhum learning plan encontrado.[/dim]")
+            return
+
+        table = Table(title=f"Learning Plans ({len(plans)})")
+        table.add_column("ID", max_width=8)
+        table.add_column("Título", max_width=30)
+        table.add_column("Status")
+        table.add_column("Progresso")
+
+        for p in plans:
+            progress = f"{p['minutes_completed']}/{p['total_minutes_planned']}min" if p["total_minutes_planned"] else "-"
+            table.add_row(
+                p["id"][:8],
+                p["title"][:30],
+                p["current_stage"],
+                progress,
+            )
+        console.print(table)
+    finally:
+        memory.close()
 
 
 if __name__ == "__main__":

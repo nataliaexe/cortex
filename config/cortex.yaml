@@ -30,7 +30,7 @@ providers:
       - groq/compound-mini
       - openai/gpt-oss-20b
       - openai/gpt-oss-120b
-    timeout_seconds: 60
+    timeout_seconds: 35
     free: true
     rate_limit_rpm: 30
 
@@ -46,7 +46,7 @@ providers:
       - gemini-3.8-flash
       - gemini-3.7-flash
       - gemini-3.5-flash
-    timeout_seconds: 90
+    timeout_seconds: 35
     free: true
 
   openrouter:
@@ -55,12 +55,13 @@ providers:
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
     default_model: deepseek/deepseek-chat
+    max_tokens: 2000
     models:
       - deepseek/deepseek-chat
       - meta-llama/llama-3.3-70b-instruct:free
       - qwen/qwen-2.5-coder-32b-instruct:free
       - google/gemini-flash-1.5:free
-    timeout_seconds: 90
+    timeout_seconds: 35
     free: true
     extra_headers:
       HTTP-Referer: http://localhost
@@ -75,7 +76,7 @@ providers:
     models:
       - deepseek-chat
       - deepseek-reasoner
-    timeout_seconds: 120
+    timeout_seconds: 35
     free: false
     cost_input_per_mtok: 0.27
     cost_output_per_mtok: 1.10
@@ -89,10 +90,48 @@ providers:
     models:
       - gpt-4o-mini
       - gpt-4o
-    timeout_seconds: 120
+    timeout_seconds: 35
     free: false
     cost_input_per_mtok: 2.50
     cost_output_per_mtok: 10.00
+
+  # ---- gratuitos extras: ficam pulados ate a chave existir no .env ----
+  cerebras:
+    enabled: true
+    kind: openai_compatible
+    base_url: https://api.cerebras.ai/v1
+    api_key_env: CEREBRAS_API_KEY
+    default_model: llama-3.3-70b
+    timeout_seconds: 30
+    free: true
+
+  mistral:
+    enabled: true
+    kind: openai_compatible
+    base_url: https://api.mistral.ai/v1
+    api_key_env: MISTRAL_API_KEY
+    default_model: mistral-small-latest
+    timeout_seconds: 35
+    free: true
+
+  github:
+    enabled: true
+    kind: openai_compatible
+    base_url: https://models.github.ai/inference
+    api_key_env: GITHUB_MODELS_TOKEN
+    default_model: openai/gpt-4.1-mini
+    timeout_seconds: 35
+    free: true
+
+  nvidia:
+    enabled: true
+    kind: openai_compatible
+    base_url: https://integrate.api.nvidia.com/v1
+    api_key_env: NVIDIA_API_KEY
+    default_model: meta/llama-3.3-70b-instruct
+    timeout_seconds: 35
+    free: true
+    max_tokens: 2000
 
 memory:
   working_window_messages: 20
@@ -112,6 +151,7 @@ tools:
   files:
     allowed_roots:
       - /home/nana/cortex
+      - /home/nana/cortex-arquivo
       - /home/nana/projetos
       - /home/nana/Documentos
       - /tmp/cortex-sandbox

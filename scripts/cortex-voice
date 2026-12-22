@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+case "$1" in
+    start)   systemctl --user start cortex-voice && echo "iniciado" ;;
+    stop)    systemctl --user stop cortex-voice && echo "parado" ;;
+    restart) systemctl --user restart cortex-voice && echo "reiniciado" ;;
+    status)  systemctl --user status cortex-voice --no-pager ;;
+    logs)    tail -f "$HOME/cortex/logs/voice_daemon.log" ;;
+    test)
+        cd "$HOME/cortex"
+        source .venv/bin/activate
+        python -m cortex.voice.daemon
+        ;;
+    *)
+        echo "uso: cortex-voice {start|stop|restart|status|logs|test}"
+        exit 1
+        ;;
+esac

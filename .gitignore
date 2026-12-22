@@ -1,28 +1,3 @@
-<<<<<<< HEAD
-.venv/
-__pycache__/
-*.pyc
-*.pyo
-*.egg-info/
-build/
-dist/
-.env
-data/*.db
-data/*.db-*
-data/vectors/
-logs/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
-web/node_modules/
-web/dist/
-
-# Node (nao pertence ao nucleo Python)
-node_modules/
-package.json
-package-lock.json
-yarn.lock
-=======
 # ---- Python ----
 .venv/
 venv/
@@ -91,8 +66,21 @@ Thumbs.db
 backups/
 *.bak
 *.bak.meta
->>>>>>> 23a25f8 (semana 1 fechada: multi-provider + tools + governanca + multi-intent + modes + rate tracker)
+
+# Node na raiz (nao pertence ao nucleo Python)
+/package.json
+/package-lock.json
+/node_modules/
+web/tsconfig.tsbuildinfo
 
 # Google credentials
 data/google_credentials.json
 data/google_token.json
+data/gmail_tokens/
+
+# modelos grandes (nunca versionar)
+data/models/
+data/piper/
+data/wake_models/
+data/screenshots/
+data/gmail_token.json

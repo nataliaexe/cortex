@@ -20,6 +20,11 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _local_now() -> datetime:
+    """Agora no fuso local, com tzinfo. (Antes: hora UTC tratada como local, 3h adiantada.)"""
+    return datetime.now().astimezone()
+
+
 def _utc_now_iso() -> str:
     return _utc_now().isoformat()
 
@@ -67,7 +72,7 @@ def _parse_absolute(text: str) -> datetime | None:
         when = m.group(1)
         hh = int(m.group(2))
         mm = int(m.group(3) or 0)
-        base = _utc_now().replace(tzinfo=None).astimezone()
+        base = _local_now()
         if when.startswith("amanh"):
             base = base + timedelta(days=1)
         dt_local = base.replace(hour=hh, minute=mm, second=0, microsecond=0)

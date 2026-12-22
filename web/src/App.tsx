@@ -8,6 +8,24 @@ import { NotesView } from '@/components/views/NotesView';
 import { MemoryView } from '@/components/views/MemoryView';
 import { AuditView } from '@/components/views/AuditView';
 import { SettingsView } from '@/components/views/SettingsView';
+import {
+  AlarmsView,
+  AlarmMonitor,
+  CommitmentsView,
+  FinanceView,
+  IdeasView,
+  InboxView,
+  LearningView,
+  TodayView,
+} from '@/components/views/PersonalViews';
+import {
+  ApplicationsView,
+  ContactsView,
+  FilesView,
+  FlashcardsView,
+  LabView,
+  RadarView,
+} from '@/components/views/StudioViews';
 import { useApp } from '@/store/app';
 import { ToastContainer } from '@/components/ui/Toast';
 
@@ -25,6 +43,7 @@ export default function App() {
       const viewMap: Record<string, any> = {
         '1': 'chat', '2': 'calendar', '3': 'notes',
         '4': 'memory', '5': 'audit', '6': 'settings',
+        '7': 'today', '8': 'inbox', '9': 'alarms',
       };
       if (viewMap[e.key]) {
         e.preventDefault();
@@ -38,6 +57,19 @@ export default function App() {
   const renderView = () => {
     switch (currentView) {
       case 'chat': return <ChatView />;
+      case 'today': return <TodayView />;
+      case 'inbox': return <InboxView />;
+      case 'commitments': return <CommitmentsView />;
+      case 'ideas': return <IdeasView />;
+      case 'learning': return <LearningView />;
+      case 'finance': return <FinanceView />;
+      case 'alarms': return <AlarmsView />;
+      case 'contacts': return <ContactsView />;
+      case 'radar': return <RadarView />;
+      case 'applications': return <ApplicationsView />;
+      case 'lab': return <LabView />;
+      case 'flashcards': return <FlashcardsView />;
+      case 'files': return <FilesView />;
       case 'calendar': return <CalendarView />;
       case 'notes': return <NotesView />;
       case 'memory': return <MemoryView />;
@@ -51,20 +83,25 @@ export default function App() {
     <div className="flex h-screen w-screen overflow-hidden bg-bg-base">
       <Sidebar />
 
-      <main className="flex flex-1 flex-col overflow-hidden">
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-12 shrink-0 items-center border-b border-bg-border bg-bg-panel px-4">
           <div className="text-sm font-medium capitalize text-fg-base">
-            {currentView}
+            {{
+              today: 'Hoje', inbox: 'Inbox', commitments: 'Compromissos', ideas: 'Ideias',
+              learning: 'Learning', finance: 'Financas', alarms: 'Alarmes',
+              contacts: 'Contatos', radar: 'Radar', applications: 'Candidaturas', lab: 'Diario de pesquisa',
+              flashcards: 'Flashcards', files: 'Arquivos',
+              calendar: 'Calendario', notes: 'Notas', memory: 'Memoria', audit: 'Auditoria',
+              settings: 'Configuracoes', chat: 'Chat',
+            }[currentView]}
           </div>
-          {!rightPanelOpen && (
-            <button
-              onClick={toggleRightPanel}
-              className="ml-auto rounded p-1.5 text-fg-muted hover:bg-bg-hover hover:text-fg-base"
-              title="Abrir painel de contexto"
-            >
-              <PanelRight size={14} />
-            </button>
-          )}
+          <button
+            onClick={toggleRightPanel}
+            className={`ml-auto rounded p-1.5 text-fg-muted hover:bg-bg-hover hover:text-fg-base ${rightPanelOpen ? 'xl:hidden' : ''}`}
+            title={rightPanelOpen ? 'Fechar painel de contexto' : 'Abrir painel de contexto'}
+          >
+            <PanelRight size={14} />
+          </button>
         </header>
 
         <div className="flex-1 overflow-hidden">
@@ -73,6 +110,7 @@ export default function App() {
       </main>
 
       {rightPanelOpen && <ContextPanel />}
+      <AlarmMonitor />
       <ToastContainer />
     </div>
   );

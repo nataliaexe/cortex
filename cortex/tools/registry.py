@@ -71,32 +71,35 @@ def register_defaults() -> ToolRegistry:
     """Registra as tools built-in. Idempotente."""
     reg = get_registry()
 
+    # --- tools de arquivo ---
     from cortex.tools.files import (
+        DeleteFileTool,
         ListFilesTool,
         ReadFileTool,
         WriteFileTool,
-        DeleteFileTool,
     )
     from cortex.tools.shell import ShellRunTool
+
+    # --- tools de sistema (volume, brilho, notify, open, clipboard, screenshot,
+    #     time, launch, type_text, press_key, wait, list_windows, focus_window) ---
     from cortex.tools.system import (
+        ActiveWindowTool,
         BrightnessTool,
         ClipboardTool,
+        FocusWindowTool,
+        LaunchAppTool,
+        ListWindowsTool,
         NotifyTool,
         OpenTool,
+        PressKeyTool,
         ScreenshotTool,
+        TimeNowTool,
+        TypeTextTool,
         VolumeTool,
+        WaitTool,
     )
-    from cortex.tools.research import (
-        ResearchDeepTool,
-        ResearchFetchTool,
-        ResearchWebTool,
-    )
-    from cortex.tools.calendar import (
-        CalendarAddTool,
-        CalendarDeleteTool,
-        CalendarFreeTool,
-        CalendarListTool,
-    )
+
+    # --- tools de tempo e notas ---
     from cortex.tools.time import (
         NoteAddTool,
         NoteDeleteTool,
@@ -110,18 +113,141 @@ def register_defaults() -> ToolRegistry:
         TimerSetTool,
     )
 
-    builtin = [
+    # --- tools de calendario ---
+    from cortex.tools.calendar import (
+        CalendarAddTool,
+        CalendarDeleteTool,
+        CalendarFreeTool,
+        CalendarListTool,
+    )
+
+    # --- tools de pesquisa ---
+    from cortex.tools.research import (
+        ResearchDeepTool,
+        ResearchFetchTool,
+        ResearchWebTool,
+    )
+
+    # --- tools de Codex (integração) ---
+    from cortex.tools.codex import (
+        CodexListProjects,
+        CodexProjectStatus,
+        CodexReadDaily,
+    )
+
+    # --- tools de Inbox ---
+    from cortex.tools.inbox_tool import (
+        InboxAdd,
+        InboxList,
+        InboxProcess,
+    )
+
+    # --- tools de Day (revisões) ---
+    from cortex.tools.day import (
+        DayBriefing,
+        DayReview,
+        WeekPlanning,
+    )
+
+    # --- tools de Finance ---
+    from cortex.tools.finance_tool import (
+        FinanceAdd,
+        FinanceReport,
+    )
+
+    # --- tools de Learning ---
+    from cortex.tools.learning_tool import (
+        LearningCreate,
+        LearningAddMilestone,
+        LearningProgress,
+        LearningList,
+    )
+
+    # --- tools de Ideias ---
+    from cortex.tools.idea_tool import (
+        IdeaAdd,
+        IdeaList,
+        IdeaUpdateStage,
+        IdeaLinkCodex,
+        IdeaSearch,
+    )
+
+    # --- tools de Alarmes Persistentes ---
+    from cortex.tools.persistent_alarm import (
+        PersistentAlarmSet,
+        PersistentAlarmComplete,
+        PersistentAlarmList,
+    )
+
+    # --- tools de Atividade ---
+    from cortex.tools.activity import CheckActivity
+
+    # --- tools de Foco ---
+    from cortex.tools.focus_tool import FocusDone, FocusList, FocusSet
+
+    # --- tools de Contatos (CRM) ---
+    from cortex.tools.contacts_tool import (
+        ContactAdd,
+        ContactFollowups,
+        ContactList,
+        ContactLog,
+        ContactShow,
+        ContactUpdate,
+    )
+
+    # --- tools do Radar de oportunidades ---
+    from cortex.tools.radar_tool import (
+        OpportunityAdd,
+        OpportunityList,
+        OpportunityUpdate,
+        RadarCheck,
+        RadarList,
+        RadarScanEmail,
+        RadarUnwatch,
+        RadarWatch,
+    )
+
+    # --- tools de Candidaturas e Diario de pesquisa ---
+    from cortex.tools.applications_tool import AnswerAdapt, AnswerDrafts, AnswerGet, AnswerList, AnswerSave
+    from cortex.tools.lab_tool import LabList, LabLog, LabReport
+
+    # --- tools do Tutor e criativas ---
+    from cortex.tools.creative_tool import ImageGenerate, MindmapCreate, PlannerCreate, SpreadsheetCreate
+    from cortex.tools.tutor_tool import (
+        FlashcardsAdd,
+        FlashcardsDue,
+        FlashcardsGenerate,
+        FlashcardsReview,
+        FlashcardsStats,
+        PitchEvaluate,
+    )
+
+    # --- tools de Email (Gmail somente leitura) ---
+    from cortex.tools.gmail import EmailRead, EmailSearch
+
+    builtin: list[Tool] = [
+        # arquivos
         ListFilesTool(),
         ReadFileTool(),
         WriteFileTool(),
         DeleteFileTool(),
         ShellRunTool(),
+        # sistema
         VolumeTool(),
         BrightnessTool(),
         NotifyTool(),
         OpenTool(),
         ClipboardTool(),
         ScreenshotTool(),
+        TimeNowTool(),
+        LaunchAppTool(),
+        ListWindowsTool(),
+        TypeTextTool(),
+        PressKeyTool(),
+        WaitTool(),
+        ActiveWindowTool(),
+        FocusWindowTool(),
+        # tempo / notas
         TimerSetTool(),
         TimerListTool(),
         TimerCancelTool(),
@@ -132,15 +258,117 @@ def register_defaults() -> ToolRegistry:
         NoteListTool(),
         NoteSearchTool(),
         NoteDeleteTool(),
+        # calendario
         CalendarAddTool(),
         CalendarListTool(),
         CalendarFreeTool(),
         CalendarDeleteTool(),
+        # pesquisa
         ResearchWebTool(),
         ResearchFetchTool(),
         ResearchDeepTool(),
+        # Codex
+        CodexListProjects(),
+        CodexProjectStatus(),
+        CodexReadDaily(),
+        # Inbox
+        InboxAdd(),
+        InboxList(),
+        InboxProcess(),
+        # Day
+        DayBriefing(),
+        DayReview(),
+        WeekPlanning(),
+        # Finance
+        FinanceAdd(),
+        FinanceReport(),
+        # Learning
+        LearningCreate(),
+        LearningAddMilestone(),
+        LearningProgress(),
+        LearningList(),
+        # Ideias
+        IdeaAdd(),
+        IdeaList(),
+        IdeaUpdateStage(),
+        IdeaLinkCodex(),
+        IdeaSearch(),
+        # Alarmes Persistentes
+        PersistentAlarmSet(),
+        PersistentAlarmComplete(),
+        PersistentAlarmList(),
+        # Atividade
+        CheckActivity(),
+        # Foco
+        FocusSet(),
+        FocusList(),
+        FocusDone(),
+        # Contatos
+        ContactAdd(),
+        ContactUpdate(),
+        ContactLog(),
+        ContactShow(),
+        ContactList(),
+        ContactFollowups(),
+        # Radar
+        RadarWatch(),
+        RadarUnwatch(),
+        RadarList(),
+        RadarCheck(),
+        RadarScanEmail(),
+        OpportunityAdd(),
+        OpportunityList(),
+        OpportunityUpdate(),
+        # Candidaturas
+        AnswerSave(),
+        AnswerList(),
+        AnswerGet(),
+        AnswerAdapt(),
+        AnswerDrafts(),
+        # Diario de pesquisa
+        LabLog(),
+        LabList(),
+        LabReport(),
+        # Tutor
+        FlashcardsGenerate(),
+        FlashcardsAdd(),
+        FlashcardsDue(),
+        FlashcardsReview(),
+        FlashcardsStats(),
+        PitchEvaluate(),
+        # Criativas
+        MindmapCreate(),
+        PlannerCreate(),
+        ImageGenerate(),
+        SpreadsheetCreate(),
+        # Email
+        EmailSearch(),
+        EmailRead(),
     ]
+
+    # --- browser tools (opcionais: dependem de playwright) ---
+    # NOTA: browser.click e browser.type foram REMOVIDOS propositalmente.
+    # O LLM confundia e tentava usar em apps nativos. Se precisar
+    # de automacao web especifica, crie uma tool dedicada
+    # (ver browser.youtube_play como exemplo).
+    try:
+        from cortex.tools.browser import (
+            BrowserOpenTool,
+            BrowserScreenshotTool,
+            BrowserSearchGoogleTool,
+            YouTubePlayTool,
+        )
+        builtin.extend([
+            YouTubePlayTool(),
+            BrowserOpenTool(),
+            BrowserSearchGoogleTool(),
+            BrowserScreenshotTool(),
+        ])
+    except ImportError as e:
+        log.warning("browser_tools_unavailable", error=str(e))
+
     for t in builtin:
         if t.name not in reg._tools:
             reg.register(t)
+
     return reg

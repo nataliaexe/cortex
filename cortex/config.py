@@ -56,6 +56,8 @@ class ProviderConfig(BaseModel):
     timeout_seconds: int = 90
     free: bool = False
     rate_limit_rpm: int | None = None
+    # teto de resposta; o OpenRouter reserva credito pelo maximo e devolve 402 sem isso
+    max_tokens: int | None = None
     cost_input_per_mtok: float | None = None
     cost_output_per_mtok: float | None = None
     extra_headers: dict[str, str] = Field(default_factory=dict)
@@ -119,7 +121,7 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 def load_config(config_path: str | Path | None = None) -> CortexConfig:
     """Carrega config/cortex.yaml. Cacheado por processo."""
     if config_path is None:
-        config_path = Path(os.environ.get("CORTEX_CONFIG", "config/cortex.yaml"))
+        config_path = Path(os.environ.get("CORTEX_CONFIG", _PROJECT_ROOT / "config" / "cortex.yaml"))
 
     resolved_config = _expand(config_path)
     raw = _load_yaml(resolved_config)
@@ -137,7 +139,7 @@ def load_config(config_path: str | Path | None = None) -> CortexConfig:
 def load_policy(policy_path: str | Path | None = None) -> dict[str, Any]:
     """Carrega config/policy.yaml como dict cru (validado pelo authorizer)."""
     if policy_path is None:
-        policy_path = Path(os.environ.get("CORTEX_POLICY", "config/policy.yaml"))
+        policy_path = Path(os.environ.get("CORTEX_POLICY", _PROJECT_ROOT / "config" / "policy.yaml"))
     return _load_yaml(_expand(policy_path))
 
 
@@ -145,7 +147,7 @@ def load_policy(policy_path: str | Path | None = None) -> dict[str, Any]:
 def load_router_config(router_path: str | Path | None = None) -> RouterConfig:
     """Carrega config/router.yaml. Cacheado por processo."""
     if router_path is None:
-        router_path = Path(os.environ.get("CORTEX_ROUTER", "config/router.yaml"))
+        router_path = Path(os.environ.get("CORTEX_ROUTER", _PROJECT_ROOT / "config" / "router.yaml"))
 
     raw = _load_yaml(_expand(router_path))
     return RouterConfig(

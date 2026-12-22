@@ -49,6 +49,7 @@ class ToolContext:
     config: Any
     sandbox_dir: str | None = None
     dry_run: bool = False
+    router: Any = None  # para tools que precisam do LLM (ex: radar.scan_email)
 
 
 class BaseTool:

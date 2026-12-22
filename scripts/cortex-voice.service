@@ -1,0 +1,21 @@
+[Unit]
+Description=Cortex Voice Daemon (wake word + sessoes de voz)
+After=network.target sound.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/cortex
+Environment="PATH=%h/cortex/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="PYTHONUNBUFFERED=1"
+ExecStart=%h/cortex/.venv/bin/python -m cortex.voice.daemon
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+StandardOutput=append:%h/cortex/logs/voice_daemon.log
+StandardError=append:%h/cortex/logs/voice_daemon.err
+
+[Install]
+WantedBy=default.target

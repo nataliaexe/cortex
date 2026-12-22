@@ -28,8 +28,21 @@ rules:
       path_prefix: /tmp/cortex-sandbox
     action: allow
 
+  - name: read_inside_cortex_arquivo
+    match:
+      tool: [files.read, files.list]
+      path_prefix: /home/nana/cortex-arquivo
+    action: allow
+
   # ---------- escrita ----------
-  # Escrita exige dry-run por padrao.
+  # Pasta de trabalho do Cortex: escrita direta (o critic ainda revisa).
+  - name: write_inside_cortex_arquivo
+    match:
+      tool: files.write
+      path_prefix: /home/nana/cortex-arquivo
+    action: allow
+
+  # Fora dela, escrita exige dry-run.
   - name: write_requires_dry_run
     match:
       tool: files.write
@@ -172,7 +185,140 @@ rules:
     match: {tool: research.deep}
     action: allow
 
+  - name: system_time_ok
+    match: {tool: system.time}
+    action: allow
+
+  - name: system_launch_ok
+    match: {tool: system.launch}
+    action: allow
+
+  # ---------- browser ----------
+  - name: browser_youtube_ok
+    match: {tool: browser.youtube_play}
+    action: allow
+
+  - name: browser_open_ok
+    match: {tool: browser.open}
+    action: allow
+
+  - name: browser_search_ok
+    match: {tool: browser.search}
+    action: allow
+
+  - name: browser_click_ok
+    match: {tool: browser.click}
+    action: allow
+
+  - name: browser_type_ok
+    match: {tool: browser.type}
+    action: allow
+
+  - name: browser_screenshot_ok
+    match: {tool: browser.screenshot}
+    action: allow
+
+  # xdotool (automacao de teclado)
+  - name: system_type_text_ok
+    match: {tool: system.type_text}
+    action: allow
+
+  - name: system_press_key_ok
+    match: {tool: system.press_key}
+    action: allow
+
+  - name: system_wait_ok
+    match: {tool: system.wait}
+    action: allow
+
+  - name: system_active_window_ok
+    match: {tool: system.active_window}
+    action: allow
+
+  - name: system_focus_window_ok
+    match: {tool: system.focus_window}
+    action: allow
+
+  - name: system_list_windows_ok
+    match: {tool: system.list_windows}
+    action: allow
+
   - name: shell_unknown_dry_run
     match:
       tool: shell.run
     action: dry_run
+
+  # ---------- vida pessoal (so tocam o banco local) ----------
+  - name: inbox_ok
+    match: {tool: [inbox.add, inbox.list, inbox.process]}
+    action: allow
+
+  - name: ideas_ok
+    match: {tool: [idea.add, idea.list, idea.search, idea.update_stage, idea.link_codex]}
+    action: allow
+
+  - name: finance_ok
+    match: {tool: [finance.add, finance.report]}
+    action: allow
+
+  - name: learning_ok
+    match: {tool: [learning.create, learning.list, learning.add_milestone, learning.progress]}
+    action: allow
+
+  - name: day_planning_ok
+    match: {tool: [day.briefing, day.review, week.planning]}
+    action: allow
+
+  - name: persistent_alarm_ok
+    match: {tool: [alarm.persistent_set, alarm.persistent_list, alarm.persistent_complete]}
+    action: allow
+
+  - name: focus_ok
+    match: {tool: [focus.set, focus.list, focus.done]}
+    action: allow
+
+  - name: system_check_activity_ok
+    match: {tool: system.check_activity}
+    action: allow
+
+  # ---------- contatos (CRM, banco local) ----------
+  - name: contacts_ok
+    match: {tool: [contact.add, contact.update, contact.log, contact.show, contact.list, contact.followups]}
+    action: allow
+
+  # ---------- radar (le paginas publicas e o Gmail, grava no banco local) ----------
+  - name: radar_ok
+    match:
+      tool: [radar.watch, radar.unwatch, radar.list, radar.check, radar.scan_email,
+             opportunity.add, opportunity.list, opportunity.update]
+    action: allow
+
+  # ---------- candidaturas e diario de pesquisa (banco local + LLM) ----------
+  - name: applications_ok
+    match: {tool: [answer.save, answer.list, answer.get, answer.adapt, answer.drafts]}
+    action: allow
+
+  - name: lab_ok
+    match: {tool: [lab.log, lab.list, lab.report]}
+    action: allow
+
+  # ---------- tutor e criativas (banco local, LLM, arquivos em ~/cortex-arquivo) ----------
+  - name: tutor_ok
+    match:
+      tool: [flashcards.generate, flashcards.add, flashcards.due, flashcards.review,
+             flashcards.stats, pitch.evaluate]
+    action: allow
+
+  - name: creative_ok
+    match: {tool: [mindmap.create, planner.create, image.generate, spreadsheet.create]}
+    action: allow
+
+  # ---------- email (Gmail somente leitura) ----------
+  - name: email_read_ok
+    match: {tool: [email.search, email.read]}
+    action: allow
+
+  # ---------- codex (somente leitura) ----------
+  - name: codex_read_ok
+    match: {tool: [codex.list_projects, codex.project_status, codex.read_daily]}
+    action: allow

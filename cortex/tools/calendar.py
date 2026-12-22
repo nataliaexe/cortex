@@ -24,6 +24,11 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _local_now() -> datetime:
+    """Agora no fuso local, com tzinfo. (Antes: hora UTC tratada como local, 3h adiantada.)"""
+    return datetime.now().astimezone()
+
+
 def _utc_now_iso() -> str:
     return _utc_now().isoformat()
 
@@ -31,9 +36,21 @@ def _utc_now_iso() -> str:
 def _parse_when(text: str) -> datetime | None:
     """Aceita varios formatos para data/hora.
     'hoje 14:00', 'amanha 09:30', '2026-09-15 14:00', '15/09/2026 14:00', '14:00'
+    Tambem aceita 'hoje' e 'amanha' sozinhos (hora atual + 1h).
     """
     text = text.strip()
     t_low = text.lower()
+
+    # hoje / amanha sozinhos: hora atual + 1h
+    if t_low in ("hoje", "amanha", "amanhã"):
+        base = _local_now()
+        if t_low.startswith("amanh"):
+            base = base + timedelta(days=1)
+        # se for "hoje" e ja passou das 22h, joga pra amanha; senao, +1h
+        if t_low == "hoje" and base.hour >= 22:
+            base = base + timedelta(days=1)
+        dt_local = base.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+        return dt_local.astimezone(timezone.utc)
 
     # hoje / amanha + hora
     m = re.match(r"^(amanha|amanhã|hoje)\s+(\d{1,2})[h:]?(\d{2})?", t_low)
@@ -41,7 +58,7 @@ def _parse_when(text: str) -> datetime | None:
         when = m.group(1)
         hh = int(m.group(2))
         mm = int(m.group(3) or 0)
-        base = _utc_now().replace(tzinfo=None).astimezone()
+        base = _local_now()
         if when.startswith("amanh"):
             base = base + timedelta(days=1)
         dt_local = base.replace(hour=hh, minute=mm, second=0, microsecond=0)
@@ -52,7 +69,7 @@ def _parse_when(text: str) -> datetime | None:
     if m:
         hh = int(m.group(1))
         mm = int(m.group(2) or 0)
-        base = _utc_now().replace(tzinfo=None).astimezone()
+        base = _local_now()
         dt_local = base.replace(hour=hh, minute=mm, second=0, microsecond=0)
         # se já passou hoje, agenda pra amanhã
         if dt_local < datetime.now():
@@ -85,7 +102,7 @@ def _parse_range(from_when: str, to_when: str | None) -> tuple[datetime, datetim
     'YYYY-MM-DD' -> esse dia
     """
     t = from_when.strip().lower()
-    base = _utc_now().replace(tzinfo=None).astimezone()
+    base = _local_now()
 
     if t == "hoje":
         start = base.replace(hour=0, minute=0, second=0, microsecond=0)
